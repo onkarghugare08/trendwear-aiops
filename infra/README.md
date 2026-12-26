@@ -1,6 +1,6 @@
 # TrendWear on AWS EKS
 
-A low-cost learning setup in Oregon (`us-west-2`). It costs about **$0.25-0.30 per hour ($6-7 per day)** while it runs, so follow [Stop](#stop) when you finish.
+A low-cost learning setup in Oregon (`us-west-2`). It costs roughly **$0.40 per hour ($9-10 per day)** while it runs, so follow [Stop](#stop) when you finish.
 
 - **Terraform** creates the AWS services. You run it yourself.
 - **Ansible** installs and configures everything inside EKS.
@@ -95,6 +95,16 @@ $pod = kubectl -n trendwear get pod -l app=backend -o name | Select-Object -Firs
 kubectl -n trendwear exec $pod -- node scripts/make-admin.js you@example.com
 ```
 
+## Automatic incident reports
+
+Argo CD installs the alert rules and a read-only account with the app. In PowerShell:
+
+```powershell
+.\aiops\incident.ps1 ingest -Kubernetes     # once
+.\aiops\incident.ps1 watch                  # keep this running
+.\aiops\drill-k8s.ps1 mongo                 # in a second terminal; the shop is down for about 6 minutes
+```
+
 ## Stop
 
 This deletes everything, **including all shop data**. Keep this order: Kubernetes created the load balancer and disks, so Terraform would leave them behind and they would keep costing money.
@@ -142,7 +152,7 @@ Show-Secret monitoring grafana-admin
 
 ## What real production would change
 
-- Three zones with a NAT gateway each, and no Spot servers. AWS can take Spot servers back with two minutes' notice.
+- Three zones with a NAT gateway each.
 - A managed database with backups. Here, MongoDB and Redis are single copies without backups.
 - Secrets in AWS Secrets Manager, and Terraform state in S3.
 - Your own domain, with HTTPS between CloudFront and the load balancer too.

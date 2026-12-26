@@ -49,8 +49,23 @@ You need PowerShell 7, the TrendWear stack running, [Ollama](https://ollama.com)
 
 A drill only stops one local container and starts it again. It deletes no data.
 
+## On AWS EKS
+
+```mermaid
+flowchart LR
+    G[Git] --> C[Argo CD] -->|Helm chart| E[Shop and alert rules on EKS]
+    E --> P[Prometheus] --> A[Alertmanager]
+    W[incident.ps1 watch<br/>on your computer] -->|asks every 30 s| A
+    W -->|read-only| E
+    W --> O[aiops/reports] --> H[A person runs the fix]
+```
+
+When an alert fires, `watch` reads pod states, events and logs and writes one report per incident. It uses the account `incident-reader`, which can't read Secrets or change anything. The commands are in [infra/README.md](../infra/README.md#automatic-incident-reports).
+
 ## Limits
 
 - It explains problems after they happen. It does not predict them or raise alerts; Prometheus does the alerting on Kubernetes.
-- It reads Docker logs only, not Kubernetes or CloudWatch yet.
+- It reads Docker and Kubernetes logs, not CloudWatch yet.
+- The Kubernetes part has not run on a real cluster yet.
+- `watch` works only while this computer is on.
 - The model is very small, so always check its draft against the evidence in the report.

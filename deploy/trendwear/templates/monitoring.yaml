@@ -22,18 +22,26 @@ spec:
             sum(rate(http_request_duration_seconds_count{namespace="{{ .Release.Namespace }}",status=~"5.."}[5m]))
               / sum(rate(http_request_duration_seconds_count{namespace="{{ .Release.Namespace }}"}[5m])) > 0.05
           for: 5m
-          labels: { severity: critical }
+          # incident_report: Incident Helper writes a report when this alert fires
+          labels: { severity: critical, namespace: "{{ .Release.Namespace }}", incident_report: "true" }
           annotations: { summary: "More than 5% of API requests are failing" }
         - alert: BackendSlow
           expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="{{ .Release.Namespace }}"}[5m]))) > 1
           for: 10m
-          labels: { severity: warning }
+          labels: { severity: warning, namespace: "{{ .Release.Namespace }}" }
           annotations: { summary: "95th percentile API response time is above 1 second" }
         - alert: BackendDown
           expr: absent(up{namespace="{{ .Release.Namespace }}",container="backend"} == 1)
           for: 2m
-          labels: { severity: critical }
+          labels: { severity: critical, namespace: "{{ .Release.Namespace }}", incident_report: "true" }
           annotations: { summary: "No API pod is responding" }
+        # Without MongoDB or Redis the pods still answer /metrics but get no requests,
+        # so the rules above stay quiet
+        - alert: BackendNotReady
+          expr: sum(kube_pod_status_ready{namespace="{{ .Release.Namespace }}",pod=~"backend-.*",condition="true"}) == 0
+          for: 2m
+          labels: { severity: critical, namespace: "{{ .Release.Namespace }}", incident_report: "true" }
+          annotations: { summary: "No API pod is ready, often because MongoDB or Redis is down" }
 ---
 apiVersion: v1
 kind: ConfigMap

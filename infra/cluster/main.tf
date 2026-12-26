@@ -68,8 +68,9 @@ module "eks" {
 
   eks_managed_node_groups = {
     default = {
-      capacity_type  = "SPOT"
-      instance_types = ["t3a.large", "t3.large", "m5a.large", "m5.large"]
+      # The only 8 GB type the AWS Free plan allows. Spot would be cheaper, but AWS can take it back.
+      capacity_type  = "ON_DEMAND"
+      instance_types = ["m7i-flex.large"]
       min_size       = 2
       desired_size   = 2
       max_size       = 3

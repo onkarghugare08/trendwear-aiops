@@ -9,3 +9,4 @@ node_modules
 *.tfstate.*
 *.tfplan
 infra/.kubeconfig
+aiops/reports/.watch.json
