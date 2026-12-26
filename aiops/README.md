@@ -1,6 +1,6 @@
 # AIOps for TrendWear
 
-When something breaks, this reads the container logs, finds the errors that matter, looks up the matching runbook, and drafts an incident report. The AI model runs locally, so no log leaves the computer.
+When something breaks, [Incident Helper](https://github.com/onkarghugare08/incident-helper) reads the container logs, finds the errors that matter, looks up the matching runbook, and drafts an incident report. The AI model runs locally, so no log leaves the computer.
 
 ```mermaid
 flowchart LR
@@ -38,7 +38,7 @@ The Redis report also lists one harmless startup setting (`bf-error-rate`) as an
 
 ## Run it
 
-You need PowerShell 7, the TrendWear stack running, [Ollama](https://ollama.com) with `qwen2.5:1.5b` and `nomic-embed-text`, [uv](https://docs.astral.sh/uv/), and the separate Incident Helper project next to this folder (or set `INCIDENT_HELPER` to its path).
+You need PowerShell 7, the TrendWear stack running, [Ollama](https://ollama.com) with `qwen2.5:1.5b` and `nomic-embed-text`, [uv](https://docs.astral.sh/uv/), and the separate [Incident Helper](https://github.com/onkarghugare08/incident-helper) project next to this folder (or set `INCIDENT_HELPER` to its path).
 
 ```powershell
 .\aiops\incident.ps1 ingest                     # index the runbooks, once and after each edit
