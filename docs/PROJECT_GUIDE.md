@@ -191,6 +191,8 @@ A new backend version doesn't reach everyone at once:
 
 If a check fails, for example because more than 5% of requests fail, all traffic goes back to the old version automatically. The frontend uses a normal rolling update.
 
+Canary release and rollback were tested on a local Kubernetes cluster. The AWS run had only one version, so a canary has not run there yet.
+
 ## 10. Monitoring and alerts
 
 The API publishes its own metrics: number of requests, status codes and response times. Prometheus collects them every 15 seconds.

@@ -28,7 +28,7 @@ AI-assisted incident analysis. The original shop code is by GhugareSanika (Trend
 |---|---|
 | Docker stack, CI workflows, Helm, Terraform, Ansible | Restored 2026-12-26 |
 | AIOps: runbooks, drills, reports | Added 2026-12-26 |
-| AWS | First full run on 2026-12-26, with `m7i-flex.large` servers |
+| AWS | First full run on 2026-12-26, with `m7i-flex.large` servers. Deleted on 2026-12-27 |
 
 ## Next
 
@@ -66,7 +66,8 @@ First AWS run, 2026-12-26:
 - [x] `kubectl auth can-i` as `incident-reader`: no for Secrets, exec, delete and patch
 - [x] MongoDB (twice), Redis and backend drills: one report each. `BackendNotReady` fired for MongoDB and Redis, `BackendDown` for the backend. `BackendHighErrorRate` never fired, which confirms D11
 - [x] Results in `aiops/README.md`, including what the AI got wrong
-- [ ] Everything deleted afterwards (`infra/README.md`, Stop)
+- [x] Everything deleted afterwards, and AWS checked for leftovers (2026-12-27)
+- [ ] A canary release on AWS: not done. The second release was still waiting when the cluster was deleted
 
 Found on the way: the EKS firewall blocked port 9093 (fixed in `infra/cluster/main.tf`); autoscaler warnings gave
 the first report the wrong name (fixed in Incident Helper); the AI draft repeats the cause of a second runbook (open).
