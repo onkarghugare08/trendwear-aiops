@@ -66,6 +66,16 @@ module "eks" {
     }
   }
 
+  # Lets Incident Helper read alerts through the Kubernetes API (kubectl get --raw)
+  node_security_group_additional_rules = {
+    ingress_cluster_alertmanager = {
+      description                   = "Cluster API to Alertmanager"
+      from_port                     = 9093
+      to_port                       = 9093
+      source_cluster_security_group = true
+    }
+  }
+
   eks_managed_node_groups = {
     default = {
       # The only 8 GB type the AWS Free plan allows. Spot would be cheaper, but AWS can take it back.

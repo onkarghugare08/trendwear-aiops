@@ -24,7 +24,7 @@ flowchart LR
 
 Passwords, tokens and keys are masked before the model sees a log.
 
-## Drill results
+## Drill results with Docker
 
 Run on 2026-12-26 on an 8 GB laptop. Each drill sent 20 requests while the service was stopped.
 
@@ -62,10 +62,24 @@ flowchart LR
 
 When an alert fires, `watch` reads pod states, events and logs and writes one report per incident. It uses the account `incident-reader`, which can't read Secrets or change anything. The commands are in [infra/README.md](../infra/README.md#automatic-incident-reports).
 
+### Drill results on EKS
+
+Run on 2026-12-26 with `watch` running. Nobody ran a command to get the reports.
+
+| Stopped | Alert (time after the stop) | Report ready after the alert | Service named first | Right runbook first | AI draft |
+|---|---|---|---|---|---|
+| [MongoDB](reports/2026-12-26-1726-backend.md) | `BackendNotReady`, 2 min 46 s | 83 s | No: backend | No: second | Wrong cause |
+| [MongoDB, after a fix](reports/2026-12-26-1743-mongo.md) | `BackendNotReady`, 2 min 46 s | 93 s | Yes | Yes | Wrong cause |
+| [Redis](reports/2026-12-26-1757-redis.md) | `BackendNotReady`, 3 min 3 s | 64 s | Yes | Yes | Wrong cause |
+| [Backend](reports/2026-12-26-1811-backend.md) | `BackendDown`, 2 min 53 s | 78 s | Yes | Yes | Partly right: it was scaled to zero, but did not crash |
+
+Visitors got HTTP 503 during each outage. Each drill gave exactly one report, about 4 minutes after the stop. The first MongoDB report blamed the wrong service, so the ordering was fixed and the drill repeated.
+
+**Why the AI draft was wrong:** when the backend was only waiting for MongoDB or Redis, its runbook was found as well. The model then repeated that runbook's cause ("scaled to zero"). In the Redis report it also left "Likely cause" as TODO. The reports are kept exactly as they were written.
+
 ## Limits
 
 - It explains problems after they happen. It does not predict them or raise alerts; Prometheus does the alerting on Kubernetes.
 - It reads Docker and Kubernetes logs, not CloudWatch yet.
-- The Kubernetes part has not run on a real cluster yet.
 - `watch` works only while this computer is on.
 - The model is very small, so always check its draft against the evidence in the report.

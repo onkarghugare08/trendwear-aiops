@@ -28,14 +28,14 @@ AI-assisted incident analysis. The original shop code is by GhugareSanika (Trend
 |---|---|
 | Docker stack, CI workflows, Helm, Terraform, Ansible | Restored 2026-12-26 |
 | AIOps: runbooks, drills, reports | Added 2026-12-26 |
-| AWS | Never run end to end. An earlier attempt was stopped when the Free plan refused the server sizes |
+| AWS | First full run on 2026-12-26, with `m7i-flex.large` servers |
 
 ## Next
 
-- First AWS run: see the checklist below.
+- Send the AI model only the runbook of the service that failed first.
 - CloudWatch as a log source for Incident Helper.
 
-## Alert to incident report on AWS (STATUS: BUILT 2026-12-26, NOT YET RUN ON AWS)
+## Alert to incident report on AWS (STATUS: RUN ON AWS 2026-12-26)
 
 The user asked for AWS, GitOps, Helm and Argo CD instead of a local cluster (2026-12-26).
 
@@ -51,7 +51,7 @@ Prometheus -> Alertmanager <- asked every 30 s by Incident Helper on the laptop 
 | D8 | It reads as `incident-reader`: pods, logs, events and alerts only | The cluster itself enforces D6 |
 | D9 | The cluster is named explicitly, from `infra/.kubeconfig` | kubectl's current context was another EKS cluster |
 | D10 | One report per incident, until no alert is active. Saved in `aiops/reports/.watch.json` | No duplicates after repeats or a restart |
-| D11 | New alert `BackendNotReady` | Without MongoDB or Redis, `/readyz` fails and the pods get no requests, so the old rules should stay quiet (from reading the code) |
+| D11 | New alert `BackendNotReady` | Without MongoDB or Redis, `/readyz` fails and the pods get no requests, so the old rules stay quiet (confirmed on EKS) |
 | D12 | Separate runbooks and collection for Kubernetes | The others contain `docker compose` commands |
 | D13 | The MongoDB and Redis drills turn Argo CD's automatic sync off, then on again | Self-heal would end the outage before the alert fires |
 | D14 | 2 x `m7i-flex.large`, On-Demand | The only 8 GB type the Free plan allows |
@@ -60,13 +60,16 @@ Checked 2026-12-26: Incident Helper tests (126 passed, 5 skipped), Helm lint and
 and `plan` (68 to add), script syntax, and the right runbook first for 6 of 6 sample errors.
 Not tested locally: a real cluster, because the laptop had only 1 GB of RAM free.
 
-Still to do on AWS:
+First AWS run, 2026-12-26:
 
-- [ ] Argo CD reports the app as Synced and Healthy
-- [ ] `kubectl auth can-i` as `incident-reader`: no for Secrets, exec and delete
-- [ ] MongoDB, Redis and backend drills: one report each, and record which alerts fired
-- [ ] Results in `aiops/README.md`, including what the AI got wrong
+- [x] Argo CD reports the app as Synced and Healthy; the smoke test passed
+- [x] `kubectl auth can-i` as `incident-reader`: no for Secrets, exec, delete and patch
+- [x] MongoDB (twice), Redis and backend drills: one report each. `BackendNotReady` fired for MongoDB and Redis, `BackendDown` for the backend. `BackendHighErrorRate` never fired, which confirms D11
+- [x] Results in `aiops/README.md`, including what the AI got wrong
 - [ ] Everything deleted afterwards (`infra/README.md`, Stop)
+
+Found on the way: the EKS firewall blocked port 9093 (fixed in `infra/cluster/main.tf`); autoscaler warnings gave
+the first report the wrong name (fixed in Incident Helper); the AI draft repeats the cause of a second runbook (open).
 
 Known limits: the laptop must be on; a report is written during the outage, so it has no recovery time;
 the ALB's failed requests are not counted.
