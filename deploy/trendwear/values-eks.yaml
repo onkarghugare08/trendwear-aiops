@@ -1,10 +1,10 @@
 # AWS settings. The pipeline updates the image tags; Argo CD then deploys them.
 frontend:
   image:
-    tag: "bootstrap"
+    tag: "be11df25c83dd72643c5994137d4e8eb024b2d23"
 backend:
   image:
-    tag: "bootstrap"
+    tag: "be11df25c83dd72643c5994137d4e8eb024b2d23"
 storageClassName: gp3
 ingress:
   enabled: true
