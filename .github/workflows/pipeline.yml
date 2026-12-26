@@ -1,0 +1,52 @@
+# Decides what runs and in which order. Each step is in its own file.
+# Pull request: test, scan and build. Nothing is published.
+# Merge to main: the same checks, then push to ECR and deploy.
+name: pipeline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  sonarqube:
+    needs: test
+    # Runs once the SONAR_ENABLED variable and SONAR_TOKEN secret are set
+    if: vars.SONAR_ENABLED == 'true'
+    uses: ./.github/workflows/sonarqube.yml
+    secrets:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  security-scan:
+    needs: test
+    uses: ./.github/workflows/security-scan.yml
+    secrets:
+      NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+
+  docker-build:
+    needs: [test, sonarqube, security-scan]
+    # A skipped SonarQube job is fine; a failed one is not
+    if: ${{ !cancelled() && !failure() }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/docker-build.yml
+
+  deploy:
+    needs: docker-build
+    # AWS_ROLE_ARN is set only while the AWS setup exists
+    if: ${{ !cancelled() && needs.docker-build.result == 'success' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != '' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/deploy.yml

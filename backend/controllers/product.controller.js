@@ -1,6 +1,7 @@
 import { redis } from "../lib/redis.js";
 import cloudinary from "../lib/cloudinary.js";
 import Product from "../models/product.model.js";
+import { getValidationMessage } from "../lib/validationError.js";
 
 export const getAllProducts = async (req, res) => {
 	try {
@@ -8,7 +9,7 @@ export const getAllProducts = async (req, res) => {
 		res.json({ products });
 	} catch (error) {
 		console.log("Error in getAllProducts controller", error.message);
-		res.status(500).json({ message: "Server error", error: error.message });
+		res.status(500).json({ message: "Server error" });
 	}
 };
 
@@ -35,7 +36,7 @@ export const getFeaturedProducts = async (req, res) => {
 		res.json(featuredProducts);
 	} catch (error) {
 		console.log("Error in getFeaturedProducts controller", error.message);
-		res.status(500).json({ message: "Server error", error: error.message });
+		res.status(500).json({ message: "Server error" });
 	}
 };
 
@@ -59,8 +60,12 @@ export const createProduct = async (req, res) => {
 
 		res.status(201).json(product);
 	} catch (error) {
+		const validationMessage = getValidationMessage(error);
+		if (validationMessage) {
+			return res.status(400).json({ message: validationMessage });
+		}
 		console.log("Error in createProduct controller", error.message);
-		res.status(500).json({ message: "Server error", error: error.message });
+		res.status(500).json({ message: "Server error" });
 	}
 };
 
@@ -87,7 +92,7 @@ export const deleteProduct = async (req, res) => {
 		res.json({ message: "Product deleted successfully" });
 	} catch (error) {
 		console.log("Error in deleteProduct controller", error.message);
-		res.status(500).json({ message: "Server error", error: error.message });
+		res.status(500).json({ message: "Server error" });
 	}
 };
 
@@ -111,7 +116,7 @@ export const getRecommendedProducts = async (req, res) => {
 		res.json(products);
 	} catch (error) {
 		console.log("Error in getRecommendedProducts controller", error.message);
-		res.status(500).json({ message: "Server error", error: error.message });
+		res.status(500).json({ message: "Server error" });
 	}
 };
 
@@ -122,7 +127,7 @@ export const getProductsByCategory = async (req, res) => {
 		res.json({ products });
 	} catch (error) {
 		console.log("Error in getProductsByCategory controller", error.message);
-		res.status(500).json({ message: "Server error", error: error.message });
+		res.status(500).json({ message: "Server error" });
 	}
 };
 
@@ -139,7 +144,7 @@ export const toggleFeaturedProduct = async (req, res) => {
 		}
 	} catch (error) {
 		console.log("Error in toggleFeaturedProduct controller", error.message);
-		res.status(500).json({ message: "Server error", error: error.message });
+		res.status(500).json({ message: "Server error" });
 	}
 };
 

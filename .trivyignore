@@ -1,0 +1,16 @@
+# Accepted for a low-cost learning setup. Review before real production use.
+
+# False alarm: the ConfigMap reads the password from the environment, it holds none
+KSV-0109
+# CloudWatch can't publish to a topic using the free AWS key; a custom key costs extra
+AWS-0095
+# The WAF firewall costs extra every month
+AWS-0011
+# EKS already encrypts secrets with an AWS-owned key
+AWS-0039
+# The cluster API is reachable from any network, because home and mobile IP
+# addresses change. Every request still needs AWS credentials.
+AWS-0040
+AWS-0041
+# Nodes must reach Stripe, Cloudinary and image registries
+AWS-0104

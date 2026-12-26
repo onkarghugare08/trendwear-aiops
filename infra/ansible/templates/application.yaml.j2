@@ -1,0 +1,25 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trendwear
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: {{ repo_url }}
+    targetRevision: main
+    path: deploy/trendwear
+    helm:
+      valueFiles: [values.yaml, values-eks.yaml]
+      parameters:
+        - { name: registry, value: "{{ registry }}" }
+        - { name: ingress.prefixLists, value: "{{ cloudfront_prefix_list.stdout }}" }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: trendwear
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    retry:
+      limit: 5
+      backoff: { duration: 15s, factor: 2, maxDuration: 3m }

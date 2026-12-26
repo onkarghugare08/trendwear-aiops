@@ -1,0 +1,46 @@
+{{- if .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: backend
+spec:
+  selector:
+    matchLabels: { app: backend }
+  podMetricsEndpoints:
+    - { port: http, path: /metrics, interval: 15s }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: trendwear
+spec:
+  groups:
+    - name: trendwear
+      rules:
+        - alert: BackendHighErrorRate
+          expr: |
+            sum(rate(http_request_duration_seconds_count{namespace="{{ .Release.Namespace }}",status=~"5.."}[5m]))
+              / sum(rate(http_request_duration_seconds_count{namespace="{{ .Release.Namespace }}"}[5m])) > 0.05
+          for: 5m
+          labels: { severity: critical }
+          annotations: { summary: "More than 5% of API requests are failing" }
+        - alert: BackendSlow
+          expr: histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace="{{ .Release.Namespace }}"}[5m]))) > 1
+          for: 10m
+          labels: { severity: warning }
+          annotations: { summary: "95th percentile API response time is above 1 second" }
+        - alert: BackendDown
+          expr: absent(up{namespace="{{ .Release.Namespace }}",container="backend"} == 1)
+          for: 2m
+          labels: { severity: critical }
+          annotations: { summary: "No API pod is responding" }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trendwear-dashboard
+  labels: { grafana_dashboard: "1" }
+data:
+  trendwear.json: |
+{{ .Files.Get "dashboard.json" | indent 4 }}
+{{- end }}

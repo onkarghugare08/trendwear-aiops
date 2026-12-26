@@ -1,0 +1,66 @@
+# Removes the app, its load balancer and its disks, INCLUDING all shop data.
+# Run it before "terraform destroy": Kubernetes created these, so Terraform
+# doesn't know them and would leave them behind, still costing money.
+- name: Remove TrendWear from EKS
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [vars.yml]
+  vars_prompt:
+    - name: confirm
+      prompt: This deletes all shop data (users, orders, products). Type trendwear to continue
+      private: false
+  environment:
+    AWS_PAGER: ""
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: "{{ kubeconfig }}"
+
+  tasks:
+    - name: Check the confirmation
+      ansible.builtin.assert:
+        that: confirm == 'trendwear'
+        fail_msg: Cancelled
+        quiet: true
+
+    - name: Connect to the cluster
+      ansible.builtin.command: >-
+        aws eks update-kubeconfig --region {{ aws_region }} --name {{ cluster_name }}
+        --kubeconfig {{ kubeconfig | quote }}
+      changed_when: false
+
+    - name: Delete the app and its load balancer
+      kubernetes.core.k8s:
+        state: absent
+        api_version: argoproj.io/v1alpha1
+        kind: Application
+        namespace: argocd
+        name: trendwear
+        wait: true
+        wait_timeout: 300
+
+    - name: Delete the namespace and its data
+      kubernetes.core.k8s:
+        state: absent
+        kind: Namespace
+        name: trendwear
+        wait: true
+        wait_timeout: 300
+
+    - name: Wait until the disks are gone
+      kubernetes.core.k8s_info:
+        kind: PersistentVolume
+      register: disks
+      until: not disks.resources
+      retries: 30
+      delay: 10
+
+    - name: Wait until the load balancer is gone
+      ansible.builtin.command: >-
+        aws elbv2 describe-load-balancers --region {{ aws_region }}
+        --query "LoadBalancers[?LoadBalancerName=='{{ cluster_name }}'].LoadBalancerArn" --output text
+      register: alb
+      changed_when: false
+      until: alb.rc == 0 and not alb.stdout
+      retries: 30
+      delay: 10

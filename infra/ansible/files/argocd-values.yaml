@@ -1,0 +1,7 @@
+# Not exposed to the internet: open it with a port-forward (see infra/README.md)
+dex: { enabled: false }
+notifications: { enabled: false }
+applicationSet: { replicas: 0 }
+configs:
+  params:
+    server.insecure: true

@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import axios from "../lib/axios";
-import { Users, Package, ShoppingBag, DollarSign, TrendingUp, Sparkles, Loader } from "lucide-react";
+import { Users, Package, ShoppingBag, DollarSign, Sparkles, Loader } from "lucide-react";
 import {
   LineChart,
   Line,
@@ -56,7 +56,6 @@ const AnalyticsTab = () => {
           title="Total Customers"
           value={analyticsData.users.toLocaleString()}
           icon={Users}
-          trend="+18.4%"
           gradient="from-violet-600/30 via-purple-600/20 to-transparent"
           border="border-violet-500/30"
           accent="text-violet-400"
@@ -65,7 +64,6 @@ const AnalyticsTab = () => {
           title="Active Inventory"
           value={analyticsData.products.toLocaleString()}
           icon={Package}
-          trend="+8 Drops"
           gradient="from-fuchsia-600/30 via-pink-600/20 to-transparent"
           border="border-fuchsia-500/30"
           accent="text-fuchsia-400"
@@ -74,7 +72,6 @@ const AnalyticsTab = () => {
           title="Total Orders"
           value={analyticsData.totalSales.toLocaleString()}
           icon={ShoppingBag}
-          trend="+24.2%"
           gradient="from-pink-600/30 via-rose-600/20 to-transparent"
           border="border-pink-500/30"
           accent="text-pink-400"
@@ -83,7 +80,6 @@ const AnalyticsTab = () => {
           title="Gross Revenue"
           value={`$${analyticsData.totalRevenue.toLocaleString()}`}
           icon={DollarSign}
-          trend="+31.5%"
           gradient="from-emerald-600/30 via-teal-600/20 to-transparent"
           border="border-emerald-500/30"
           accent="text-emerald-400"
@@ -110,7 +106,7 @@ const AnalyticsTab = () => {
             <h3 className="text-xl font-bold text-white">Sales & Revenue Trajectory</h3>
           </div>
           <div className="text-xs text-gray-400">
-            Real-time daily transaction trends
+            Last 7 days
           </div>
         </div>
 
@@ -118,7 +114,7 @@ const AnalyticsTab = () => {
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={dailySalesData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#334155" opacity={0.5} />
-              <XAxis dataKey="name" stroke="#94A3B8" fontSize={12} tickLine={false} />
+              <XAxis dataKey="date" stroke="#94A3B8" fontSize={12} tickLine={false} />
               <YAxis yAxisId="left" stroke="#94A3B8" fontSize={12} tickLine={false} />
               <YAxis yAxisId="right" orientation="right" stroke="#94A3B8" fontSize={12} tickLine={false} />
               <Tooltip
@@ -139,7 +135,7 @@ const AnalyticsTab = () => {
                 strokeWidth={3}
                 dot={{ r: 4, fill: "#C084FC" }}
                 activeDot={{ r: 7 }}
-                name="Units Sold"
+                name="Orders"
               />
               <Line
                 yAxisId="right"
@@ -161,7 +157,7 @@ const AnalyticsTab = () => {
 
 export default AnalyticsTab;
 
-const AnalyticsCard = ({ title, value, icon: Icon, trend, gradient, border, accent }) => (
+const AnalyticsCard = ({ title, value, icon: Icon, gradient, border, accent }) => (
   <motion.div
     className={`relative rounded-3xl border ${border} bg-gradient-to-br ${gradient} bg-slate-900/90 p-6 shadow-xl backdrop-blur-xl overflow-hidden`}
     initial={{ opacity: 0, y: 20 }}
@@ -179,14 +175,9 @@ const AnalyticsCard = ({ title, value, icon: Icon, trend, gradient, border, acce
       </div>
 
       <div>
-        <h3 className="text-3xl font-black text-white tracking-tight mb-2">
+        <h3 className="text-3xl font-black text-white tracking-tight">
           {value}
         </h3>
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
-          <TrendingUp size={13} />
-          <span>{trend}</span>
-          <span className="text-gray-400 font-normal">vs last period</span>
-        </div>
       </div>
     </div>
   </motion.div>

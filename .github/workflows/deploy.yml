@@ -1,0 +1,29 @@
+# Write the new image tags to Git. Argo CD sees the commit and deploys it to EKS.
+# Called by pipeline.yml.
+name: Deploy
+
+on:
+  workflow_call:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Update image tags for Argo CD
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      # Commits made with the workflow's own token don't start another run
+      - run: |
+          yq -i '.backend.image.tag = strenv(GITHUB_SHA) | .frontend.image.tag = strenv(GITHUB_SHA)' deploy/trendwear/values-eks.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --quiet && exit 0
+          git commit -am "Deploy ${GITHUB_SHA::7}"
+          git push

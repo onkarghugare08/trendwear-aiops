@@ -16,11 +16,6 @@ const LoginPage = () => {
     login(email, password);
   };
 
-  const handleFillDemoAdmin = () => {
-    setEmail("admin@trendwear.com");
-    setPassword("admin123");
-  };
-
   return (
     <div className="w-full min-h-[calc(100vh-80px)] flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <motion.div

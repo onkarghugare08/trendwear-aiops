@@ -19,6 +19,9 @@ const PurchaseSuccessPage = () => {
         clearCart();
       } catch (error) {
         console.log(error);
+        setError(
+          "We couldn't confirm your payment. Refresh this page to try again. If you were charged, please contact support."
+        );
       } finally {
         setIsProcessing(false);
       }

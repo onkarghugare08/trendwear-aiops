@@ -1,0 +1,14 @@
+aws_region: us-west-2
+cluster_name: trendwear
+repo_url: https://github.com/onkarghugare08/trendwear-aiops.git
+
+charts:
+  aws-load-balancer-controller: { version: 3.8.0, repo: https://aws.github.io/eks-charts }
+  argo-rollouts: { version: 2.44.2, repo: https://argoproj.github.io/argo-helm }
+  argo-cd: { version: 10.20.14, repo: https://argoproj.github.io/argo-helm }
+  kube-prometheus-stack: { version: 96.10.0, repo: https://prometheus-community.github.io/helm-charts }
+chart_dir: "{{ lookup('ansible.builtin.env', 'HOME') }}/.cache/trendwear-charts"
+
+env_file: "{{ playbook_dir }}/../../.env"
+# A separate kubeconfig, so your other clusters are never touched
+kubeconfig: "{{ playbook_dir }}/../.kubeconfig"

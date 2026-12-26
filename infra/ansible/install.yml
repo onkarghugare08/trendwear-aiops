@@ -1,0 +1,244 @@
+# Installs everything inside the EKS cluster. It creates no AWS services itself,
+# except the load balancer and disks that Kubernetes requests for the app.
+# Safe to run again.
+- name: Configure EKS for TrendWear
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars_files: [vars.yml]
+  environment:
+    AWS_PAGER: ""
+  module_defaults:
+    group/kubernetes.core.k8s:
+      kubeconfig: "{{ kubeconfig }}"
+    kubernetes.core.helm:
+      kubeconfig: "{{ kubeconfig }}"
+      create_namespace: true
+      wait: true
+      timeout: 10m
+
+  tasks:
+    - name: Connect to the cluster
+      tags: always
+      ansible.builtin.command: >-
+        aws eks update-kubeconfig --region {{ aws_region }} --name {{ cluster_name }}
+        --kubeconfig {{ kubeconfig | quote }}
+      changed_when: false
+
+    - name: Folder for downloaded charts
+      tags: [ingress, tools, monitoring]
+      ansible.builtin.file:
+        path: "{{ chart_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Download the charts
+      tags: [ingress, tools, monitoring]
+      ansible.builtin.command:
+        argv: [helm, pull, "{{ item.key }}", --repo, "{{ item.value.repo }}", --version, "{{ item.value.version }}", --destination, "{{ chart_dir }}"]
+        creates: "{{ chart_dir }}/{{ item.key }}-{{ item.value.version }}.tgz"
+      loop: "{{ charts | dict2items }}"
+      loop_control: { label: "{{ item.key }}" }
+      register: download
+      until: download is succeeded
+      retries: 6
+      delay: 3
+
+    - name: Storage class and app namespace
+      tags: tools
+      kubernetes.core.k8s:
+        src: "{{ playbook_dir }}/files/{{ item }}"
+      loop: [storageclass.yaml, namespace.yaml]
+
+    - name: AWS Load Balancer Controller
+      tags: ingress
+      block:
+        - name: Find the cluster's network
+          ansible.builtin.command: >-
+            aws eks describe-cluster --region {{ aws_region }} --name {{ cluster_name }}
+            --query cluster.resourcesVpcConfig.vpcId --output text
+          register: vpc
+          changed_when: false
+
+        - name: Install the controller that turns the Ingress into an ALB
+          kubernetes.core.helm:
+            name: aws-load-balancer-controller
+            chart_ref: "{{ chart_dir }}/aws-load-balancer-controller-{{ charts['aws-load-balancer-controller'].version }}.tgz"
+            release_namespace: kube-system
+            values:
+              clusterName: "{{ cluster_name }}"
+              region: "{{ aws_region }}"
+              vpcId: "{{ vpc.stdout }}"
+              replicaCount: 1
+              serviceAccount: { name: aws-load-balancer-controller }
+
+    - name: Argo Rollouts, for canary releases
+      tags: tools
+      kubernetes.core.helm:
+        name: argo-rollouts
+        chart_ref: "{{ chart_dir }}/argo-rollouts-{{ charts['argo-rollouts'].version }}.tgz"
+        release_namespace: argo-rollouts
+        values:
+          controller: { replicas: 1 }
+          dashboard: { enabled: true }
+
+    - name: Argo CD
+      tags: tools
+      kubernetes.core.helm:
+        name: argocd
+        chart_ref: "{{ chart_dir }}/argo-cd-{{ charts['argo-cd'].version }}.tgz"
+        release_namespace: argocd
+        values: "{{ lookup('ansible.builtin.file', 'files/argocd-values.yaml') | from_yaml }}"
+
+    - name: Prometheus and Grafana
+      tags: monitoring
+      block:
+        - name: Monitoring namespace
+          kubernetes.core.k8s:
+            kind: Namespace
+            name: monitoring
+
+        - name: Look for an existing Grafana password
+          kubernetes.core.k8s_info:
+            kind: Secret
+            namespace: monitoring
+            name: grafana-admin
+          register: grafana_secret
+          no_log: true
+
+        - name: Create a random Grafana password
+          when: not grafana_secret.resources
+          no_log: true
+          kubernetes.core.k8s:
+            definition:
+              apiVersion: v1
+              kind: Secret
+              metadata: { name: grafana-admin, namespace: monitoring }
+              stringData:
+                username: admin
+                password: "{{ lookup('ansible.builtin.password', '/dev/null', length=32, chars=['ascii_letters', 'digits']) }}"
+
+        - name: Install Prometheus and Grafana
+          kubernetes.core.helm:
+            name: kube-prometheus-stack
+            chart_ref: "{{ chart_dir }}/kube-prometheus-stack-{{ charts['kube-prometheus-stack'].version }}.tgz"
+            release_namespace: monitoring
+            values: "{{ lookup('ansible.builtin.file', 'files/monitoring-values.yaml') | from_yaml }}"
+
+    - name: App settings
+      tags: settings
+      vars:
+        env: "{{ dict(lookup('ansible.builtin.file', env_file).splitlines() | select('match', '^[A-Z_]+=') | map('split', '=', 1)) }}"
+        required: [MONGO_ROOT_PASSWORD, MONGO_APP_PASSWORD, REDIS_PASSWORD, ACCESS_TOKEN_SECRET, REFRESH_TOKEN_SECRET, STRIPE_SECRET_KEY]
+        optional: [CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET]
+      block:
+        - name: Check .env is filled in
+          ansible.builtin.assert:
+            that: env[item] | default('') | length > 0
+            fail_msg: "{{ item }} is empty in .env"
+            quiet: true
+          loop: "{{ required }}"
+
+        - name: App secrets, from .env
+          no_log: true
+          kubernetes.core.k8s:
+            definition:
+              apiVersion: v1
+              kind: Secret
+              metadata: { name: trendwear-secrets, namespace: trendwear }
+              data: "{{ dict((required + optional) | zip((required + optional) | map('extract', env) | map('default', '') | map('b64encode'))) }}"
+
+        - name: Look up the CloudFront address
+          ansible.builtin.command:
+            argv:
+              - aws
+              - cloudfront
+              - list-distributions
+              - --query
+              - DistributionList.Items[?Comment=='{{ cluster_name }}'].DomainName | [0]
+              - --output
+              - text
+          register: cloudfront
+          changed_when: false
+
+        - name: Site address
+          kubernetes.core.k8s:
+            definition:
+              apiVersion: v1
+              kind: ConfigMap
+              metadata: { name: trendwear-config, namespace: trendwear }
+              data:
+                # CloudFront doesn't exist on the first run
+                CLIENT_URL: "{{ 'http://localhost' if cloudfront.stdout in ['', 'None'] else 'https://' ~ cloudfront.stdout }}"
+          register: site_address
+
+    - name: Let Argo CD deploy the app
+      tags: app
+      block:
+        - name: Find your image registry
+          ansible.builtin.command: aws sts get-caller-identity --query Account --output text
+          register: account
+          changed_when: false
+
+        - name: Find CloudFront's address list
+          ansible.builtin.command: >-
+            aws ec2 describe-managed-prefix-lists --region {{ aws_region }}
+            --filters Name=prefix-list-name,Values=com.amazonaws.global.cloudfront.origin-facing
+            --query PrefixLists[0].PrefixListId --output text
+          register: cloudfront_prefix_list
+          changed_when: false
+          # Without it the load balancer would be open to everyone
+          failed_when: not cloudfront_prefix_list.stdout.startswith('pl-')
+
+        - name: Argo CD application
+          vars:
+            registry: "{{ account.stdout }}.dkr.ecr.{{ aws_region }}.amazonaws.com"
+          kubernetes.core.k8s:
+            template: application.yaml.j2
+
+    - name: Restart the API if the site address changed
+      tags: settings
+      when: site_address is changed
+      block:
+        - name: Look for a running API
+          kubernetes.core.k8s_info:
+            api_version: argoproj.io/v1alpha1
+            kind: Rollout
+            namespace: trendwear
+            name: backend
+          register: running_api
+
+        - name: Restart it
+          when: running_api.resources | length > 0
+          kubernetes.core.k8s:
+            state: patched
+            api_version: argoproj.io/v1alpha1
+            kind: Rollout
+            namespace: trendwear
+            name: backend
+            definition:
+              spec:
+                restartAt: "{{ now(utc=true, fmt='%Y-%m-%dT%H:%M:%SZ') }}"
+
+    - name: Wait until the app is healthy
+      tags: app
+      kubernetes.core.k8s_info:
+        api_version: argoproj.io/v1alpha1
+        kind: Rollout
+        namespace: trendwear
+        name: backend
+      register: api
+      until: api.resources | map(attribute='status.phase', default='') | first | default('') == 'Healthy'
+      retries: 60
+      delay: 10
+
+    - name: Wait for the load balancer
+      tags: app
+      ansible.builtin.command: >-
+        aws elbv2 describe-load-balancers --region {{ aws_region }} --names {{ cluster_name }}
+        --query LoadBalancers[0].State.Code --output text
+      register: alb
+      changed_when: false
+      until: alb.stdout == 'active'
+      retries: 30
+      delay: 10

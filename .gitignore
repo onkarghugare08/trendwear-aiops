@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+node_modules
+
+# Terraform state can contain secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+infra/.kubeconfig

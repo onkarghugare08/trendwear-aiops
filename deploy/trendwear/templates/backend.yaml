@@ -1,0 +1,131 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: backend
+spec:
+  # No replicas here: the autoscaler owns that number.
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: { app: backend }
+  strategy:
+    canary:
+      stableService: backend
+      canaryService: backend-canary
+      maxSurge: 1
+      maxUnavailable: 0
+      {{- if .Values.ingress.enabled }}
+      trafficRouting:
+        alb:
+          ingress: {{ .Values.ingress.name }}
+          rootService: backend-root
+          servicePort: 80
+      {{- end }}
+      steps:
+        - setWeight: 10
+        - analysis:
+            templates:
+              - templateName: backend-smoke
+        - pause: { duration: {{ .Values.canary.pause }} }
+        {{- if .Values.monitoring.enabled }}
+        - analysis:
+            templates:
+              - templateName: backend-error-rate
+            args: &args
+              - name: canary-hash
+                valueFrom:
+                  podTemplateHashValue: Latest
+        {{- end }}
+        - setWeight: 50
+        - pause: { duration: {{ .Values.canary.pause }} }
+        {{- if .Values.monitoring.enabled }}
+        - analysis:
+            templates:
+              - templateName: backend-error-rate
+            args: *args
+        {{- end }}
+  template:
+    metadata:
+      labels: { app: backend }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        {{- include "trendwear.podSecurity" . | nindent 8 }}
+        runAsUser: 1000
+      {{- include "trendwear.spread" "backend" | nindent 6 }}
+      containers:
+        - name: backend
+          image: {{ include "trendwear.image" (dict "root" . "image" .Values.backend.image) }}
+          ports:
+            - { name: http, containerPort: 5000 }
+          env:
+            - { name: PORT, value: "5000" }
+            - { name: TRUST_PROXY_HOPS, value: {{ .Values.backend.trustProxyHops | quote }} }
+            {{- range list "MONGO_APP_PASSWORD" "REDIS_PASSWORD" "ACCESS_TOKEN_SECRET" "REFRESH_TOKEN_SECRET" "STRIPE_SECRET_KEY" "CLOUDINARY_CLOUD_NAME" "CLOUDINARY_API_KEY" "CLOUDINARY_API_SECRET" }}
+            - name: {{ . }}
+              valueFrom:
+                secretKeyRef: { name: {{ $.Values.secretName }}, key: {{ . }} }
+            {{- end }}
+            - name: CLIENT_URL
+              valueFrom:
+                configMapKeyRef: { name: {{ .Values.configName }}, key: CLIENT_URL }
+            - { name: MONGO_URI, value: "mongodb://trendwear_app:$(MONGO_APP_PASSWORD)@mongo:27017/trendwear" }
+            - { name: REDIS_URL, value: "redis://:$(REDIS_PASSWORD)@redis:6379" }
+          startupProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 3
+            failureThreshold: 20
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 15
+          lifecycle:
+            # Let the load balancer stop sending traffic first
+            preStop:
+              sleep: { seconds: 15 }
+          resources:
+            {{- toYaml .Values.backend.resources | nindent 12 }}
+          securityContext:
+            {{- include "trendwear.containerSecurity" . | nindent 12 }}
+---
+{{- range list "backend" "backend-canary" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ . }}
+  labels: { app: backend }
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /readyz
+spec:
+  selector: { app: backend }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+{{- end }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+spec:
+  scaleTargetRef:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+    name: backend
+  minReplicas: {{ .Values.backend.autoscaling.minReplicas }}
+  maxReplicas: {{ .Values.backend.autoscaling.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ .Values.backend.autoscaling.targetCPU }} }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: backend }

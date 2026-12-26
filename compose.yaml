@@ -1,0 +1,108 @@
+name: trendwear-aiops
+
+x-hardening: &hardening
+  restart: unless-stopped
+  security_opt:
+    - no-new-privileges:true
+
+services:
+  # Tier 1: presentation. The only service reachable from the host.
+  frontend:
+    <<: *hardening
+    build: ./frontend
+    ports:
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /run:uid=101,gid=101
+      - /var/cache/nginx:uid=101,gid=101
+    cap_drop: [ALL]
+    networks: [web]
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+  # Tier 2: application API.
+  backend:
+    <<: *hardening
+    build: ./backend
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    environment:
+      PORT: "5000"
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:8080}
+      MONGO_URI: mongodb://trendwear_app:${MONGO_APP_PASSWORD:?set in .env}@mongo:27017/trendwear
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set in .env}@redis:6379
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET:?set in .env}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET:?set in .env}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?set in .env}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+    networks: [web, data]
+    depends_on:
+      mongo:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Public endpoint that goes through Redis (and MongoDB on a cache miss).
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/products/featured').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # Tier 3: data. No published ports, and no internet access.
+  mongo:
+    <<: *hardening
+    image: mongo:8.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?set in .env}
+      MONGO_APP_USER: trendwear_app
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?set in .env}
+    volumes:
+      - mongo-data:/data/db
+      - ./database/init-app-user.js:/docker-entrypoint-initdb.d/init-app-user.js:ro
+    networks: [data]
+    healthcheck:
+      # The container's own address, so the temporary init-time server
+      # (loopback only) is not reported as healthy.
+      test: ["CMD-SHELL", "mongosh --quiet --host $$(hostname) --eval 'db.adminCommand(\"ping\").ok'"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  redis:
+    <<: *hardening
+    image: redis:8.2-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set in .env}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set in .env}
+    volumes:
+      - redis-data:/data
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+networks:
+  web:
+  data:
+    internal: true
+
+volumes:
+  mongo-data:
+  redis-data:

@@ -1,0 +1,71 @@
+# A failed analysis aborts the rollout: all traffic returns to the old version.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: backend-smoke
+spec:
+  metrics:
+    - name: smoke-test
+      provider:
+        job:
+          spec:
+            backoffLimit: 1
+            activeDeadlineSeconds: 120
+            template:
+              metadata:
+                labels: { app: smoke-test }
+              spec:
+                restartPolicy: Never
+                automountServiceAccountToken: false
+                securityContext:
+                  {{- include "trendwear.podSecurity" . | nindent 18 }}
+                  runAsUser: 1000
+                containers:
+                  - name: smoke
+                    image: {{ include "trendwear.image" (dict "root" . "image" .Values.backend.image) }}
+                    command: ["node", "--input-type=module", "-e"]
+                    args:
+                      - |
+                        const base = "http://backend-canary";
+                        const checks = [
+                          ["/readyz", 200],
+                          ["/api/products/featured", 200],
+                          ["/api/products/recommendations", 200],
+                          ["/api/auth/profile", 401],
+                        ];
+                        let failed = false;
+                        for (const [path, want] of checks) {
+                          const got = await fetch(base + path, { signal: AbortSignal.timeout(10000) }).then((r) => r.status, (e) => e.message);
+                          console.log(got === want ? "PASS" : "FAIL", path, got);
+                          if (got !== want) failed = true;
+                        }
+                        process.exit(failed ? 1 : 0);
+                    resources:
+                      requests: { cpu: 50m, memory: 64Mi }
+                      limits: { memory: 128Mi }
+                    securityContext:
+                      {{- include "trendwear.containerSecurity" . | nindent 22 }}
+{{- if .Values.monitoring.enabled }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: backend-error-rate
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: error-rate
+      interval: 30s
+      count: 3
+      failureLimit: 1
+      # No traffic means no errors, so an idle site still deploys.
+      successCondition: len(result) == 0 || isNaN(result[0]) || result[0] <= {{ .Values.canary.maxErrorRate }}
+      provider:
+        prometheus:
+          address: {{ .Values.canary.prometheus }}
+          query: |
+            (sum(rate(http_request_duration_seconds_count{namespace="{{ .Release.Namespace }}",pod=~"backend-{{ "{{args.canary-hash}}" }}-.*",status=~"5.."}[2m])) or vector(0))
+            /
+            sum(rate(http_request_duration_seconds_count{namespace="{{ .Release.Namespace }}",pod=~"backend-{{ "{{args.canary-hash}}" }}-.*"}[2m]))
+{{- end }}

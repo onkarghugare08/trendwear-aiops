@@ -1,0 +1,63 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  revisionHistoryLimit: 3
+  strategy:
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- include "trendwear.podSecurity" . | nindent 8 }}
+        runAsUser: 101
+        fsGroup: 101
+      {{- include "trendwear.spread" "frontend" | nindent 6 }}
+      containers:
+        - name: frontend
+          image: {{ include "trendwear.image" (dict "root" . "image" .Values.frontend.image) }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 15
+          lifecycle:
+            preStop:
+              sleep: { seconds: 15 }
+          resources:
+            {{- toYaml .Values.frontend.resources | nindent 12 }}
+          securityContext:
+            {{- include "trendwear.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - { name: run, mountPath: /run }
+            - { name: cache, mountPath: /var/cache/nginx }
+      volumes:
+        - { name: run, emptyDir: {} }
+        - { name: cache, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+spec:
+  selector: { app: frontend }
+  ports:
+    - { name: http, port: 80, targetPort: http }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: frontend
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: frontend }

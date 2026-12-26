@@ -1,0 +1,49 @@
+# Known vulnerabilities, leaked secrets and unsafe configuration.
+# Called by pipeline.yml.
+name: Security scan
+
+on:
+  workflow_call:
+    secrets:
+      NVD_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: OWASP and Trivy scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trivy - packages, secrets and configuration
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          trivyignores: .trivyignore
+      - name: OWASP Dependency-Check
+        # Needs a free NVD API key; without one the download takes hours
+        if: vars.OWASP_ENABLED == 'true'
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          mkdir -p reports && chmod 777 reports
+          docker run --rm -e NVD_API_KEY -v "$PWD:/src:ro" -v "$PWD/reports:/report" \
+            --entrypoint sh owasp/dependency-check:13.1.0 -c '
+              /usr/share/dependency-check/bin/dependency-check.sh --project trendwear \
+                --scan /src/backend/package-lock.json --scan /src/frontend/package-lock.json \
+                --format HTML --out /report --failOnCVSS 7 --nvdApiKey "$NVD_API_KEY"'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && vars.OWASP_ENABLED == 'true'
+        with:
+          name: owasp-report
+          path: reports
+          retention-days: 7

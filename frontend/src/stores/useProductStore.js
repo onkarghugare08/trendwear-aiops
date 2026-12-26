@@ -18,7 +18,7 @@ export const useProductStore = create((set) => ({
 			toast.success("Product created successfully! ✨");
 			return res.data;
 		} catch (error) {
-			toast.error(error.response?.data?.error || error.response?.data?.message || "Failed to create product");
+			toast.error(error.response?.data?.message || "Failed to create product");
 			set({ loading: false });
 			throw error;
 		}
@@ -30,7 +30,7 @@ export const useProductStore = create((set) => ({
 			set({ products: response.data.products, loading: false });
 		} catch (error) {
 			set({ error: "Failed to fetch products", loading: false });
-			toast.error(error.response?.data?.error || "Failed to fetch products");
+			toast.error(error.response?.data?.message || "Failed to fetch products");
 		}
 	},
 	fetchProductsByCategory: async (category) => {
@@ -55,7 +55,7 @@ export const useProductStore = create((set) => ({
 			toast.success("Product deleted successfully");
 		} catch (error) {
 			set({ loading: false });
-			toast.error(error.response?.data?.error || error.response?.data?.message || "Failed to delete product");
+			toast.error(error.response?.data?.message || "Failed to delete product");
 		}
 	},
 	toggleFeaturedProduct: async (productId) => {
@@ -73,7 +73,7 @@ export const useProductStore = create((set) => ({
 			);
 		} catch (error) {
 			set({ loading: false });
-			toast.error(error.response?.data?.error || error.response?.data?.message || "Failed to update product");
+			toast.error(error.response?.data?.message || "Failed to update product");
 		}
 	},
 	fetchFeaturedProducts: async () => {
